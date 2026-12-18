@@ -120,12 +120,14 @@ class _DetailState extends State<DetailScreen> {
                   Text(description, style: theme.textTheme.bodyLarge),
                 ],
                 const SizedBox(height: 24),
-                if (add != null)
+                if (add != null) ...[
                   FilledButton.icon(
                     onPressed: () => add(context, _item),
                     icon: const Icon(Icons.add),
                     label: const Text('Добавить в программу'),
                   ),
+                  const SizedBox(height: 8),
+                ],
                 OutlinedButton.icon(
                   onPressed: _linkBusy ? null : _openLink,
                   icon: _linkBusy

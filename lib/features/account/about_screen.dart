@@ -75,6 +75,11 @@ class AboutScreen extends StatelessWidget {
                     Env.useFakes ? 'Демо без сети' : 'Каталог музея',
                   ),
                   _line(theme, 'Адрес API музея', Env.host),
+                  _line(
+                    theme,
+                    'Адрес API программы',
+                    Env.agendaHost.isEmpty ? 'Не настроен' : Env.agendaHost,
+                  ),
                   const SizedBox(height: 16),
                   OutlinedButton(
                     onPressed: () => showLicensePage(

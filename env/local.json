@@ -1,0 +1,5 @@
+{
+  "ENV": "local",
+  "AGENDA_HOST": "10.0.2.2:3000",
+  "AGENDA_PATH": "/slots"
+}

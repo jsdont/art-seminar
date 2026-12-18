@@ -12,15 +12,61 @@ import 'package:http/testing.dart';
 
 class _Session extends Fake implements SessionStore {
   int reads = 0;
+  bool unavailable = false;
 
   @override
   Future<String?> readToken() async {
     reads++;
+    if (unavailable) throw const FileSystemException('unavailable');
     return 'test-token';
   }
 }
 
 void main() {
+  test(
+    'missing production host blocks requests before reading a token',
+    () async {
+      final session = _Session();
+      final api = ApiClient(
+        MockClient((_) async => fail('must not send credentials')),
+        host: '',
+        store: session,
+      );
+      await expectLater(
+        api.get('/slots'),
+        throwsA(isA<MissingHostException>()),
+      );
+      expect(session.reads, 0);
+      api.close();
+    },
+  );
+
+  test(
+    'session errors are retryable and local debug traffic stays on loopback',
+    () async {
+      final session = _Session()..unavailable = true;
+      var sent = 0;
+      final api = ApiClient(
+        MockClient((request) async {
+          sent++;
+          expect(request.url.toString(), 'http://127.0.0.1:3000/slots');
+          return http.Response('[]', 200);
+        }),
+        host: '127.0.0.1:3000',
+        store: session,
+      );
+      await expectLater(
+        api.get('/slots'),
+        throwsA(isA<SessionReadException>()),
+      );
+      expect(sent, 0);
+      session.unavailable = false;
+      expect(await api.get('/slots'), isEmpty);
+      expect(sent, 1);
+      api.close();
+    },
+  );
+
   ApiClient clientForStatus(int status) => ApiClient(
     MockClient((_) async => http.Response('', status)),
     host: 'example.org',

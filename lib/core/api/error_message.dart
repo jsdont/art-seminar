@@ -6,6 +6,10 @@ import 'api_exception.dart';
 
 String errorMessage(ApiException error) {
   switch (error) {
+    case SessionReadException():
+      return 'Не удалось прочитать данные входа. Повторите попытку.';
+    case MissingHostException():
+      return 'Адрес сервера программы ещё не настроен.';
     case UnauthorizedException():
       return 'Сессия истекла. Войдите снова.';
     case NotFoundException():
