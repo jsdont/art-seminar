@@ -179,89 +179,100 @@ class _SlotFormState extends State<SlotFormScreen> {
     final art = widget.artwork;
     final artId = widget.editing?.artworkId ?? art?.id;
     final title = art?.title ?? 'Картина № ${artId ?? '—'}';
-    return Form(
-      key: _form,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: theme.textTheme.titleLarge),
-          if (art != null) ...[
-            const SizedBox(height: 2),
-            Text(art.author, style: theme.textTheme.bodyMedium),
-          ],
-          const SizedBox(height: 16),
-          _dateAndPosition(),
-          const SizedBox(height: 14),
-          _speakerField(),
-          const SizedBox(height: 14),
-          _minutesAndFormat(),
-          const SizedBox(height: 14),
-          _questionField(),
-          if (_error case final error?) ...[
-            const SizedBox(height: 12),
-            Text(
-              errorMessage(error),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ],
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _saving ? null : _submit,
-            child: _saving
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Сохранить'),
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return LayoutBuilder(
+      builder: (context, size) {
+        final sideBySide = size.maxWidth >= 460 && scale <= 1.3;
+        return Form(
+          key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: theme.textTheme.titleLarge),
+              if (art != null) ...[
+                const SizedBox(height: 2),
+                Text(art.author, style: theme.textTheme.bodyMedium),
+              ],
+              const SizedBox(height: 16),
+              _pair(sideBySide, _dateField(), _positionField()),
+              const SizedBox(height: 14),
+              _speakerField(),
+              const SizedBox(height: 14),
+              _pair(sideBySide, _minutesField(), _formatField()),
+              const SizedBox(height: 14),
+              _questionField(),
+              if (_error case final error?) ...[
+                const SizedBox(height: 12),
+                Text(
+                  errorMessage(error),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _saving ? null : _submit,
+                child: _saving
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Сохранить'),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _dateAndPosition() {
+  Widget _pair(bool sideBySide, Widget first, Widget second) {
+    if (!sideBySide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [first, const SizedBox(height: 14), second],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          flex: 3,
-          child: TextFormField(
-            controller: _date,
-            enabled: !_saving,
-            decoration: InputDecoration(
-              labelText: 'Дата',
-              errorMaxLines: 2,
-              suffixIcon: IconButton(
-                tooltip: 'Выбрать дату',
-                onPressed: _saving ? null : _pickDate,
-                icon: const Icon(Icons.calendar_today_outlined),
-              ),
-            ),
-            textInputAction: TextInputAction.next,
-            onChanged: (_) => setState(() {}),
-            onTapOutside: (_) => FocusScope.of(context).unfocus(),
-            validator: _validateDate,
-          ),
-        ),
+        Expanded(child: first),
         const SizedBox(width: 12),
-        Expanded(
-          flex: 2,
-          child: TextFormField(
-            controller: _position,
-            enabled: !_saving,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Позиция',
-              errorMaxLines: 2,
-            ),
-            textInputAction: TextInputAction.next,
-            onChanged: (_) => setState(() {}),
-            onTapOutside: (_) => FocusScope.of(context).unfocus(),
-            validator: (v) => _validateInt(v, 1, 99, 'Позиция'),
-          ),
-        ),
+        Expanded(child: second),
       ],
+    );
+  }
+
+  Widget _dateField() {
+    return TextFormField(
+      controller: _date,
+      enabled: !_saving,
+      decoration: InputDecoration(
+        labelText: 'Дата',
+        errorMaxLines: 2,
+        suffixIcon: IconButton(
+          tooltip: 'Выбрать дату',
+          onPressed: _saving ? null : _pickDate,
+          icon: const Icon(Icons.calendar_today_outlined),
+        ),
+      ),
+      textInputAction: TextInputAction.next,
+      onChanged: (_) => setState(() {}),
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      validator: _validateDate,
+    );
+  }
+
+  Widget _positionField() {
+    return TextFormField(
+      controller: _position,
+      enabled: !_saving,
+      keyboardType: TextInputType.number,
+      decoration: const InputDecoration(labelText: 'Позиция', errorMaxLines: 2),
+      textInputAction: TextInputAction.next,
+      onChanged: (_) => setState(() {}),
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      validator: (v) => _validateInt(v, 1, 99, 'Позиция'),
     );
   }
 
@@ -281,44 +292,33 @@ class _SlotFormState extends State<SlotFormScreen> {
     );
   }
 
-  Widget _minutesAndFormat() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 2,
-          child: TextFormField(
-            controller: _minutes,
-            enabled: !_saving,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Минуты',
-              errorMaxLines: 2,
-            ),
-            textInputAction: TextInputAction.next,
-            onChanged: (_) => setState(() {}),
-            onTapOutside: (_) => FocusScope.of(context).unfocus(),
-            validator: (v) => _validateInt(v, 1, 180, 'Минуты'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          flex: 3,
-          child: DropdownButtonFormField<SlotFormat>(
-            initialValue: _format,
-            decoration: const InputDecoration(labelText: 'Формат'),
-            items: [
-              for (final fmt in SlotFormat.values)
-                DropdownMenuItem(value: fmt, child: Text(fmt.label)),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) {
-                    if (value != null) setState(() => _format = value);
-                  },
-          ),
-        ),
+  Widget _minutesField() {
+    return TextFormField(
+      controller: _minutes,
+      enabled: !_saving,
+      keyboardType: TextInputType.number,
+      decoration: const InputDecoration(labelText: 'Минуты', errorMaxLines: 2),
+      textInputAction: TextInputAction.next,
+      onChanged: (_) => setState(() {}),
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      validator: (v) => _validateInt(v, 1, 180, 'Минуты'),
+    );
+  }
+
+  Widget _formatField() {
+    return DropdownButtonFormField<SlotFormat>(
+      initialValue: _format,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Формат'),
+      items: [
+        for (final fmt in SlotFormat.values)
+          DropdownMenuItem(value: fmt, child: Text(fmt.label)),
       ],
+      onChanged: _saving
+          ? null
+          : (value) {
+              if (value != null) setState(() => _format = value);
+            },
     );
   }
 
