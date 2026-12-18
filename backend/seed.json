@@ -1,0 +1,14 @@
+{
+  "slots": [
+    {
+      "id": "slot-1",
+      "artworkId": 16568,
+      "seminarDate": "2026-12-14",
+      "position": 1,
+      "speaker": "Club facilitator",
+      "minutes": 15,
+      "format": "discussion",
+      "question": "Where does the reflection end and the water begin?"
+    }
+  ]
+}
