@@ -1,7 +1,7 @@
 name: art_seminar
 description: "Museum catalogue for a student art club."
 publish_to: none
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.13.0
@@ -22,9 +22,25 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.14.4
   flutter_lints: ^6.0.0
+  flutter_native_splash: ^2.4.8
 
 flutter:
   uses-material-design: true
   assets:
     - assets/art/
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/icon.png"
+  adaptive_icon_background: "#10584F"
+  adaptive_icon_foreground: "assets/icon/foreground.png"
+
+flutter_native_splash:
+  color: "#FAF8F2"
+  image: assets/icon/splash.png
+  android_12:
+    color: "#FAF8F2"
+    image: assets/icon/splash12.png
