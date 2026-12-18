@@ -173,6 +173,15 @@ void main() {
           MockClient((request) async {
             methods.add('${request.method} ${request.url.path}');
             expect(request.headers['Authorization'], 'Bearer agenda-token');
+            if (request.method == 'GET' &&
+                request.url.path == '/slots/slot-1') {
+              return http.Response.bytes(
+                utf8.encode(
+                  jsonEncode(FakeAgendaRepository.defaultSeed.first.toJson()),
+                ),
+                200,
+              );
+            }
             if (request.method == 'GET') {
               return http.Response.bytes(
                 utf8.encode(
@@ -211,6 +220,7 @@ void main() {
 
       final items = await repo.listSlots();
       expect(items.single.id, 'slot-1');
+      expect((await repo.getById('slot-1')).speaker, 'Алина');
 
       final created = await repo.createSlot(
         items.single.copyWith(id: '', position: 2, minutes: 20),
@@ -223,6 +233,7 @@ void main() {
       await repo.deleteSlot('slot-2');
       expect(methods, [
         'GET /slots',
+        'GET /slots/slot-1',
         'POST /slots',
         'PUT /slots/slot-2',
         'DELETE /slots/slot-2',
@@ -253,6 +264,10 @@ void main() {
       expect(expired, isTrue);
 
       status = 404;
+      await expectLater(
+        repo.getById('missing'),
+        throwsA(isA<NotFoundException>()),
+      );
       await expectLater(
         repo.deleteSlot('missing'),
         throwsA(isA<NotFoundException>()),
@@ -517,14 +532,16 @@ void main() {
         await tester.pumpAndSettle();
 
         final fields = find.byType(TextFormField);
-        await tester.enterText(fields.at(0), 'bad-date');
+        expect(
+          tester.widget<TextFormField>(fields.at(0)).controller?.text,
+          '2026-12-14',
+        );
         await tester.enterText(fields.at(2), 'А');
         await tester.enterText(fields.at(3), '0');
         await tester.ensureVisible(find.text('Сохранить'));
         await tester.tap(find.text('Сохранить'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Формат ГГГГ-ММ-ДД'), findsOneWidget);
         expect(find.text('Укажите имя (от 2 символов)'), findsOneWidget);
         expect(find.text('Минуты: от 1 до 180'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -614,6 +631,9 @@ class _DelayedAgendaRepo implements AgendaRepository {
 
   @override
   Future<List<AgendaSlot>> listSlots() => future;
+
+  @override
+  Future<AgendaSlot> getById(String id) => throw UnimplementedError();
 
   @override
   Future<AgendaSlot> createSlot(AgendaSlot draft) => throw UnimplementedError();

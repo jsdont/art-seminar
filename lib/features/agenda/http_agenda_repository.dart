@@ -9,6 +9,17 @@ class HttpAgendaRepository implements AgendaRepository {
   final ApiClient _api;
   final String path;
 
+  String _itemPath(String id) {
+    // ApiClient encodes the path. IDs must stay within a single segment.
+    if (id.isEmpty ||
+        id == '.' ||
+        id == '..' ||
+        id.contains(RegExp(r'[/\\]'))) {
+      throw const BadResponseException('agenda: invalid id');
+    }
+    return '$path/$id';
+  }
+
   @override
   Future<List<AgendaSlot>> listSlots() async {
     final body = await _api.get(path);
@@ -19,6 +30,15 @@ class HttpAgendaRepository implements AgendaRepository {
   }
 
   @override
+  Future<AgendaSlot> getById(String id) async {
+    final result = _slot(await _api.get(_itemPath(id)));
+    if (result.id != id) {
+      throw const BadResponseException('agenda: unexpected id');
+    }
+    return result;
+  }
+
+  @override
   Future<AgendaSlot> createSlot(AgendaSlot draft) async {
     final body = await _api.post(path, draft.toJson(includeId: false));
     return _slot(body);
@@ -26,12 +46,16 @@ class HttpAgendaRepository implements AgendaRepository {
 
   @override
   Future<AgendaSlot> updateSlot(AgendaSlot slot) async {
-    final body = await _api.put('$path/${slot.id}', slot.toJson());
-    return _slot(body);
+    final body = await _api.put(_itemPath(slot.id), slot.toJson());
+    final updated = _slot(body);
+    if (updated.id != slot.id) {
+      throw const BadResponseException('agenda: unexpected id');
+    }
+    return updated;
   }
 
   @override
-  Future<void> deleteSlot(String id) => _api.delete('$path/$id');
+  Future<void> deleteSlot(String id) => _api.delete(_itemPath(id));
 
   AgendaSlot _slot(Object? value) {
     if (value is! Map<String, dynamic>) {

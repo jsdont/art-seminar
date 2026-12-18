@@ -55,7 +55,9 @@ class ApiClient {
     Map<String, String>? query,
     Map<String, dynamic>? body,
   }) async {
-    final uri = kDebugMode && host == '10.0.2.2:3000'
+    if (host.isEmpty) throw const MissingHostException();
+    const localHosts = {'10.0.2.2:3000', '127.0.0.1:3000', 'localhost:3000'};
+    final uri = kDebugMode && localHosts.contains(host)
         ? Uri.http(host, path, query)
         : Uri.https(host, path, query);
     final request = http.Request(method, uri)
@@ -66,7 +68,12 @@ class ApiClient {
     }
     final domain = uri.host.replaceFirst(RegExp(r'\.$'), '');
     if (domain != 'artic.edu' && !domain.endsWith('.artic.edu')) {
-      final token = await _store?.readToken();
+      final String? token;
+      try {
+        token = await _store?.readToken();
+      } on Exception {
+        throw const SessionReadException();
+      }
       if (token != null && token.isNotEmpty) {
         request.headers['Authorization'] = 'Bearer $token';
         request.followRedirects = false;

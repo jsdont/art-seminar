@@ -18,7 +18,7 @@ class _AgendaState extends State<AgendaScreen> {
   Future<void> _edit(AgendaModel model, AgendaEntry entry) async {
     if (_opening || model.busy) return;
     _opening = true;
-    await Navigator.of(context).push<bool>(
+    final saved = await Navigator.of(context).push<AgendaSlot>(
       MaterialPageRoute(
         settings: const RouteSettings(name: Routes.slotForm),
         builder: (_) => SlotFormScreen(
@@ -30,6 +30,10 @@ class _AgendaState extends State<AgendaScreen> {
       ),
     );
     _opening = false;
+    if (!mounted || saved == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Пункт № ${saved.position} сохранён')),
+    );
   }
 
   Future<void> _confirmDelete(AgendaModel model, AgendaEntry entry) async {

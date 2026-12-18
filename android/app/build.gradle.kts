@@ -1,4 +1,3 @@
-import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
@@ -9,10 +8,34 @@ plugins {
 
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties().apply {
-    if (keystorePropertiesFile.exists()) {
-        load(FileInputStream(keystorePropertiesFile))
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
+val releaseStoreFile = keystoreProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+
+val checkReleaseCredentials = tasks.register("checkReleaseCredentials") {
+    val propertiesFile = keystorePropertiesFile
+    val store = releaseStoreFile
+    val missing = listOf("storeFile", "keyAlias", "storePassword", "keyPassword")
+        .filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    doLast {
+        if (!propertiesFile.isFile) {
+            throw GradleException("Release signing requires android/key.properties.")
+        }
+        if (missing.isNotEmpty()) {
+            throw GradleException("Missing release signing fields in android/key.properties: " + missing.joinToString())
+        }
+        if (store?.isFile != true) {
+            throw GradleException("Release keystore not found. Check storeFile in android/key.properties.")
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" || it.name == "validateSigningRelease" }
+    .configureEach { dependsOn(checkReleaseCredentials) }
 
 android {
     namespace = "kz.jsdont.art_seminar"
@@ -36,18 +59,14 @@ android {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias")
             keyPassword = keystoreProperties.getProperty("keyPassword")
-            storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+            storeFile = releaseStoreFile
             storePassword = keystoreProperties.getProperty("storePassword")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
         }
     }

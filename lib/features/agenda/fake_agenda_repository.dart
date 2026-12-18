@@ -63,9 +63,22 @@ class FakeAgendaRepository implements AgendaRepository {
   }
 
   @override
+  Future<AgendaSlot> getById(String id) async {
+    await _check();
+    return _items.firstWhere(
+      (item) => item.id == id,
+      orElse: () => throw const NotFoundException(),
+    );
+  }
+
+  @override
   Future<AgendaSlot> createSlot(AgendaSlot draft) async {
     await _check();
-    final created = draft.copyWith(id: 'slot-${++_counter}');
+    String id;
+    do {
+      id = 'slot-${++_counter}';
+    } while (_items.any((item) => item.id == id));
+    final created = draft.copyWith(id: id);
     _items.add(created);
     return created;
   }

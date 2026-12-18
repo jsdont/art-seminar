@@ -11,6 +11,7 @@ import '../../core/widgets/loading_view.dart';
 import 'agenda_entry.dart';
 import 'agenda_entry_card.dart';
 import 'agenda_model.dart';
+import 'agenda_slot.dart';
 import 'slot_form_screen.dart';
 import 'timing_summary_card.dart';
 

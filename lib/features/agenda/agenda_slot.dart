@@ -24,6 +24,21 @@ class AgendaSlot {
 
   static final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
+  static String formatDate(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
+  }
+
+  static DateTime? parseDate(String value) {
+    if (!_datePattern.hasMatch(value)) return null;
+    final date = DateTime.tryParse(value);
+    // Dart normalizes dates such as February 31 into the following month.
+    if (date == null || date.year < 1 || formatDate(date) != value) return null;
+    return date;
+  }
+
   factory AgendaSlot.fromJson(Map<String, dynamic> json) {
     final id = field<String>(json, 'id');
     final artworkId = field<num>(json, 'artworkId').toInt();
@@ -34,8 +49,8 @@ class AgendaSlot {
     final formatRaw = field<String>(json, 'format');
     final question = field<String?>(json, 'question')?.trim();
 
-    if (!_datePattern.hasMatch(seminarDate)) {
-      throw const FormatException('seminarDate: expected YYYY-MM-DD');
+    if (parseDate(seminarDate) == null) {
+      throw const FormatException('seminarDate: expected a valid YYYY-MM-DD');
     }
     if (position < 1) {
       throw const FormatException('position: expected >= 1');

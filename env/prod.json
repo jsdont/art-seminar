@@ -1,5 +1,5 @@
 {
   "ENV": "prod",
-  "AGENDA_HOST": "api.art-seminar.rassul.kz",
+  "AGENDA_HOST": "",
   "AGENDA_PATH": "/slots"
 }

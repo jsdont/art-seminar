@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Verify signed `v1.1.0` APK on a physical Android phone over mobile data (`docs/screenshot_about_release.png`).
 - Attach a two-minute walkthrough screen recording of the full 7-screen flow.
 
-## [1.0.0] - 2026-12-18
+## [1.0.0] — in preparation
 
 ### Added
 
@@ -20,4 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Serialize agenda updates and refreshes, recover interrupted reordering when the server is reachable, and clear missing museum entries.
+- Validate calendar dates, protect pending saves, return the saved server record and support individual slot reads.
+- Require release signing credentials and prevent requests to an unconfigured production host.
 - Extracted device storage implementations out of feature folders into `lib/core/storage/` for shared use across `account`, `artworks`, and `agenda`.

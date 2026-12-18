@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/api/api_exception.dart';
@@ -17,16 +19,20 @@ class AgendaModel extends ChangeNotifier {
   List<AgendaSlot> _slots = const [];
   final Map<int, Artwork> _artworkMap = {};
   String _selectedDate;
-  bool _loading = false;
+  int _pendingReads = 0;
+  Future<void>? _sharedRead;
   bool _loaded = false;
   bool _busy = false;
   bool _disposed = false;
   bool _artworksUnavailable = false;
   ApiException? _error;
   ApiException? _actionError;
-  int _request = 0;
+  AgendaSlot? _lastSavedSlot;
+  Future<void> _tail = Future.value();
 
-  bool get loading => _loading;
+  AgendaSlot? get lastSavedSlot => _lastSavedSlot;
+
+  bool get loading => _pendingReads > 0;
   bool get loaded => _loaded;
   bool get busy => _busy;
   bool get artworksUnavailable => _artworksUnavailable;
@@ -93,141 +99,215 @@ class AgendaModel extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> load() async {
-    final number = ++_request;
-    _loading = true;
-    _error = null;
-    _actionError = null;
-    _notify();
-
+  // A refresh and a write share the same slot list. Apply their responses in
+  // the order the user requested them, including refreshes during a write.
+  Future<T> _inOrder<T>(Future<T> Function() action) async {
+    final previous = _tail;
+    final done = Completer<void>();
+    _tail = done.future;
+    await previous;
     try {
-      final fetched = await _agenda.listSlots();
-      if (number != _request || _disposed) return;
-      _slots = List<AgendaSlot>.from(fetched);
-      if (!_slots.any((s) => s.seminarDate == _selectedDate) &&
-          _slots.isNotEmpty) {
-        final sortedDates = _slots.map((s) => s.seminarDate).toSet().toList()
-          ..sort();
-        _selectedDate = sortedDates.first;
-      }
-      _loaded = true;
-      await _syncArtworks(_slots, number);
-    } on ApiException catch (e) {
-      if (number != _request || _disposed) return;
-      _error = e;
+      return await action();
     } finally {
-      if (number == _request && !_disposed) {
-        _loading = false;
-        _notify();
-      }
+      done.complete();
     }
   }
 
-  Future<void> _syncArtworks(List<AgendaSlot> slots, int number) async {
-    final ids = slots.map((s) => s.artworkId).toSet().toList();
-    if (ids.isEmpty) {
-      _artworksUnavailable = false;
-      return;
+  Future<void> load() {
+    final pending = _sharedRead;
+    if (pending != null) return pending;
+    if (_disposed) return Future.value();
+    _pendingReads++;
+    late final Future<void> read;
+    read = _inOrder(() async {
+      try {
+        if (_disposed) return;
+        _error = null;
+        _actionError = null;
+        await _readSlots();
+      } on ApiException catch (error) {
+        _error = error;
+      } finally {
+        _pendingReads--;
+        if (identical(_sharedRead, read)) _sharedRead = null;
+        _notify();
+      }
+    });
+    _sharedRead = read;
+    _notify();
+    return read;
+  }
+
+  Future<void> _readSlots() async {
+    final fetched = await _agenda.listSlots();
+    if (_disposed) return;
+    _slots = List.of(fetched);
+    if (!_loaded &&
+        _slots.isNotEmpty &&
+        !_slots.any((s) => s.seminarDate == _selectedDate)) {
+      _selectedDate = (_slots.map((s) => s.seminarDate).toList()..sort()).first;
     }
+    _loaded = true;
+    _error = null;
+    final ids = _slots.map((slot) => slot.artworkId).toSet();
+    await _syncArtworks(ids, replaceAll: true);
+  }
+
+  Future<void> _syncArtworks(Set<int> ids, {required bool replaceAll}) async {
     try {
-      final items = await _artworks.getByIds(ids);
-      if (number != _request || _disposed) return;
+      final items = ids.isEmpty
+          ? <Artwork>[]
+          : await _artworks.getByIds(ids.toList());
+      if (_disposed) return;
+      if (replaceAll) _artworkMap.clear();
       for (final art in items) {
         _artworkMap[art.id] = art;
       }
-      _artworksUnavailable = false;
-    } on UnauthorizedException catch (e) {
-      if (number != _request || _disposed) return;
-      _error = e;
+      if (replaceAll) _artworksUnavailable = false;
+    } on UnauthorizedException {
+      rethrow;
     } on ApiException {
-      if (number != _request || _disposed) return;
+      if (_disposed) return;
       _artworksUnavailable = true;
+      if (replaceAll) _artworkMap.clear();
     }
   }
 
-  Future<bool> createSlot(AgendaSlot draft) => _mutate(() async {
-    final saved = await _agenda.createSlot(draft);
-    if (_disposed) return;
-    _slots = [..._slots, saved];
-    _selectedDate = saved.seminarDate;
-    await _ensureArtwork(saved.artworkId);
-  });
+  Future<bool> createSlot(AgendaSlot draft) =>
+      _mutate(() => _acceptSaved(_agenda.createSlot(draft)));
 
-  Future<bool> updateSlot(AgendaSlot slot) => _mutate(() async {
-    final saved = await _agenda.updateSlot(slot);
+  Future<bool> updateSlot(AgendaSlot slot) =>
+      _mutate(() => _acceptSaved(_agenda.updateSlot(slot)));
+
+  Future<void> _acceptSaved(Future<AgendaSlot> response) async {
+    final saved = await response;
     if (_disposed) return;
-    _slots = [
-      for (final item in _slots)
-        if (item.id == saved.id) saved else item,
-    ];
+    _slots = [..._slots.where((s) => s.id != saved.id), saved];
     _selectedDate = saved.seminarDate;
-    await _ensureArtwork(saved.artworkId);
-  });
+    if (!_artworkMap.containsKey(saved.artworkId)) {
+      await _syncArtworks({saved.artworkId}, replaceAll: false);
+    }
+    _lastSavedSlot = saved;
+  }
 
   Future<bool> deleteSlot(String id) => _mutate(() async {
     await _agenda.deleteSlot(id);
-    if (_disposed) return;
-    _slots = _slots.where((item) => item.id != id).toList();
+    if (!_disposed) _slots = _slots.where((item) => item.id != id).toList();
   });
 
   Future<bool> moveSlot(String id, int delta) {
-    final dayEntries = entries;
-    final index = dayEntries.indexWhere((entry) => entry.slot.id == id);
-    final target = index + delta;
-    if (index < 0 || target < 0 || target >= dayEntries.length) {
-      return Future.value(false);
-    }
+    final selected = _selectedDate;
     return _mutate(() async {
-      final reordered = [for (final entry in dayEntries) entry.slot];
-      final moved = reordered.removeAt(index);
-      reordered.insert(target, moved);
-      final updates = <AgendaSlot>[];
-      for (var i = 0; i < reordered.length; i++) {
-        final desired = i + 1;
-        if (reordered[i].position != desired) {
-          updates.add(reordered[i].copyWith(position: desired));
-        }
+      if (selected != _selectedDate) throw const NotFoundException();
+      final day = entries.map((entry) => entry.slot).toList();
+      final index = day.indexWhere((slot) => slot.id == id);
+      final target = index + delta;
+      if (index < 0 || target < 0 || target >= day.length) {
+        throw const NotFoundException();
       }
-      for (final slot in updates) {
-        final saved = await _agenda.updateSlot(slot);
-        if (_disposed) return;
-        _slots = [
-          for (final item in _slots)
-            if (item.id == saved.id) saved else item,
-        ];
+      day.insert(target, day.removeAt(index));
+      final attempted = <AgendaSlot>[];
+      final positions = <String, int>{};
+      final savedSlots = <String, AgendaSlot>{};
+      try {
+        for (var i = 0; i < day.length; i++) {
+          final slot = day[i];
+          final position = i + 1;
+          if (slot.position == position) continue;
+          // A timed-out PUT may already have changed the server.
+          attempted.add(slot);
+          positions[slot.id] = position;
+          final saved = await _agenda.updateSlot(
+            slot.copyWith(position: position),
+          );
+          if (_disposed) return;
+          savedSlots[saved.id] = saved;
+        }
+      } on ApiException catch (error) {
+        if (error is! UnauthorizedException) {
+          try {
+            await _restoreOrder(attempted, positions);
+          } on ApiException {
+            // _mutate re-reads the server even if compensation is unavailable.
+          }
+        }
+        rethrow;
+      }
+      if (!_disposed) {
+        _slots = [for (final slot in _slots) savedSlots[slot.id] ?? slot];
       }
     });
   }
 
-  Future<void> _ensureArtwork(int artworkId) async {
-    if (_artworkMap.containsKey(artworkId)) return;
-    try {
-      final items = await _artworks.getByIds([artworkId]);
+  Future<void> _restoreOrder(
+    List<AgendaSlot> attempted,
+    Map<String, int> positions,
+  ) async {
+    if (_disposed) return;
+    // Read back timed-out writes. Preserve edits to other fields and only
+    // undo a position that still matches the one we attempted to write.
+    final current = {
+      for (final slot in await _agenda.listSlots()) slot.id: slot,
+    };
+    for (final original in attempted.reversed) {
       if (_disposed) return;
-      for (final art in items) {
-        _artworkMap[art.id] = art;
+      final slot = current[original.id];
+      if (slot == null ||
+          slot.seminarDate != original.seminarDate ||
+          slot.position != positions[slot.id]) {
+        continue;
       }
-    } on ApiException {
-      // Missing museum details keep the slot intact with an unavailability note.
+      try {
+        await _agenda.updateSlot(slot.copyWith(position: original.position));
+      } on NotFoundException {
+        // A second user deleted it after the read. Continue restoring the rest.
+        continue;
+      }
     }
   }
 
   Future<bool> _mutate(Future<void> Function() action) async {
     if (_busy || _disposed) return false;
     _busy = true;
+    // A read requested after this write must run after it completes.
+    _sharedRead = null;
+    _lastSavedSlot = null;
     _actionError = null;
     _notify();
     try {
-      await action();
-      return true;
-    } on ApiException catch (e) {
-      if (!_disposed) _actionError = e;
-      return false;
+      return await _inOrder(() async {
+        if (_disposed) return false;
+        // After a failed first load the user can still reach the form from a
+        // painting. Obtain a complete snapshot before applying a change.
+        if (!_loaded || _error != null) {
+          try {
+            await _readSlots();
+          } on ApiException catch (error) {
+            _error = error;
+            _actionError = error;
+            return false;
+          }
+        }
+        if (_disposed) return false;
+        try {
+          await action();
+          return !_disposed;
+        } on ApiException catch (error) {
+          _actionError = error;
+          if (!_disposed && error is! UnauthorizedException) {
+            try {
+              await _readSlots();
+            } on ApiException catch (readError) {
+              // Until a fresh read succeeds the offline/error screen owns the list.
+              _error = readError;
+            }
+          }
+          return false;
+        }
+      });
     } finally {
-      if (!_disposed) {
-        _busy = false;
-        _notify();
-      }
+      _busy = false;
+      _notify();
     }
   }
 
@@ -238,7 +318,6 @@ class AgendaModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _request++;
     super.dispose();
   }
 }

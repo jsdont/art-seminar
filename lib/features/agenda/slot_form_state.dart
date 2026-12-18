@@ -55,19 +55,18 @@ class _SlotFormState extends State<SlotFormScreen> {
       _format != _initFormat;
 
   Future<void> _pickDate() async {
-    final parsed = DateTime.tryParse(_date.text.trim());
-    final initial = parsed ?? DateTime(2026, 12, 14);
+    final initial =
+        AgendaSlot.parseDate(_date.text) ?? DateUtils.dateOnly(DateTime.now());
+    final first = DateTime(2024);
+    final last = DateTime(2030, 12, 31);
     final chosen = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(2024),
-      lastDate: DateTime(2030),
+      firstDate: initial.isBefore(first) ? initial : first,
+      lastDate: initial.isAfter(last) ? initial : last,
     );
     if (chosen != null && mounted) {
-      final y = chosen.year.toString().padLeft(4, '0');
-      final m = chosen.month.toString().padLeft(2, '0');
-      final d = chosen.day.toString().padLeft(2, '0');
-      setState(() => _date.text = '$y-$m-$d');
+      setState(() => _date.text = AgendaSlot.formatDate(chosen));
     }
   }
 
@@ -91,7 +90,7 @@ class _SlotFormState extends State<SlotFormScreen> {
       ),
     );
     if (leave == true && mounted) {
-      Navigator.of(context).pop(false);
+      Navigator.of(context).pop<AgendaSlot>();
     }
   }
 
@@ -121,7 +120,7 @@ class _SlotFormState extends State<SlotFormScreen> {
         : await model.updateSlot(draft);
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pop(true);
+      Navigator.of(context).pop<AgendaSlot>(model.lastSavedSlot);
     } else {
       setState(() {
         _saving = false;
@@ -131,12 +130,9 @@ class _SlotFormState extends State<SlotFormScreen> {
   }
 
   String? _validateDate(String? value) {
-    final text = value?.trim() ?? '';
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) {
-      return 'Формат ГГГГ-ММ-ДД';
-    }
-    if (DateTime.tryParse(text) == null) return 'Неверная дата';
-    return null;
+    return AgendaSlot.parseDate(value ?? '') == null
+        ? 'Выберите дату в календаре'
+        : null;
   }
 
   String? _validateInt(String? value, int min, int max, String label) {
@@ -150,10 +146,10 @@ class _SlotFormState extends State<SlotFormScreen> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.editing;
-    return PopScope(
-      canPop: !_dirty || _saving,
+    return PopScope<AgendaSlot>(
+      canPop: !_dirty && !_saving,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_confirmDiscard());
+        if (!didPop && !_saving) unawaited(_confirmDiscard());
       },
       child: Scaffold(
         appBar: AppBar(
@@ -246,7 +242,9 @@ class _SlotFormState extends State<SlotFormScreen> {
   Widget _dateField() {
     return TextFormField(
       controller: _date,
+      readOnly: true,
       enabled: !_saving,
+      onTap: _saving ? null : _pickDate,
       decoration: InputDecoration(
         labelText: 'Дата',
         errorMaxLines: 2,
@@ -257,7 +255,6 @@ class _SlotFormState extends State<SlotFormScreen> {
         ),
       ),
       textInputAction: TextInputAction.next,
-      onChanged: (_) => setState(() {}),
       onTapOutside: (_) => FocusScope.of(context).unfocus(),
       validator: _validateDate,
     );
