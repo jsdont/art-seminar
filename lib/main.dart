@@ -5,15 +5,15 @@ import 'core/api/api_client.dart';
 import 'core/app_shell.dart';
 import 'core/env.dart';
 import 'core/gallery_theme.dart';
+import 'core/storage/device_catalogue.dart';
+import 'core/storage/device_profile.dart';
+import 'core/storage/device_session.dart';
 import 'features/account/account_model.dart';
 import 'features/account/demo_account_repository.dart';
-import 'features/account/device_profile.dart';
-import 'features/account/device_session.dart';
 import 'features/account/fake_account_repository.dart';
 import 'features/account/login_screen.dart';
 import 'features/artworks/artwork_repository.dart';
 import 'features/artworks/artworks_model.dart';
-import 'features/artworks/device_catalogue.dart';
 import 'features/artworks/fake_artwork_repository.dart';
 import 'features/artworks/http_artwork_repository.dart';
 
